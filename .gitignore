@@ -1,4 +1,25 @@
-venv/
-.env
+# Python
 __pycache__/
-chroma_db/
+*.py[cod]
+.venv/
+venv/
+
+# 环境变量（绝对不能提交）
+.env
+*.env
+!.env.example
+
+# 索引缓存（可重新生成，默认不提交）
+vector_index/
+*.faiss
+*.pkl
+*.index
+
+# IDE
+.vscode/
+.idea/
+
+# 日志
+*.log
+# 忽略本地的菜谱数据
+data/
