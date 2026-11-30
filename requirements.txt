@@ -1,6 +1,9 @@
 # Web 和环境基础
 python-dotenv==1.0.1
 
+# 数值计算（锁定版本以兼容 faiss）
+numpy<2
+
 # 文本处理与检索
 jieba==0.42.1
 rank_bm25==0.2.2
