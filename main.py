@@ -78,13 +78,20 @@ def main():
 
         # 步骤 C: 流式生成
         print("\n🤖 大厨回答：")
-
-        # 调用流式方法，得到一个生成器
         stream_generator = gen_module.generate_answer_stream(query, parent_docs)
 
-        # 循环打印每个字，flush=True 保证立刻输出到屏幕
+        # 用个变量记录一下大模型是不是在拒答
+        full_answer = ""
         for text_chunk in stream_generator:
+            full_answer += text_chunk
             print(text_chunk, end="", flush=True)
+
+        # 判断：只有大模型没拒答时，才打印来源
+        if "抱歉" not in full_answer and "暂无" not in full_answer:
+            print("\n\n📚 参考来源：")
+            for doc in parent_docs:
+                source = doc.get("metadata", {}).get("file_name", "未知文件")
+                print(f"- {source}")
 
         print("\n" + "-" * 50)
 
