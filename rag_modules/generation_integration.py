@@ -82,6 +82,45 @@ class GenerationIntegrationModule:
             logger.error(f"调用豆包 API 失败: {e}")
             return f"抱歉，生成回答时出现错误，报错信息：{e}"
 
+    def generate_answer_stream(self, query: str, parent_docs: List[Dict[str, Any]]):
+        """核心方法：流式调用大模型生成回答"""
+        logger.info("正在请求大模型流式生成回答...")
+
+        context = self.build_context(parent_docs)
+
+        system_prompt = "你是一位专业的中餐大厨，请严格根据我提供的【参考菜谱】回答用户问题。如果参考菜谱里没有相关信息，请诚实地回答不知道，不要自己编造。回答要清晰、分步骤。直接给出最终答案，不需要展示你的思考过程。"
+
+        user_prompt = f"""
+用户问题：{query}
+
+【参考菜谱】：
+{context}
+"""
+
+        try:
+            # 注意这里加了 stream=True
+            response = self.client.chat.completions.create(
+                model=self.model_name,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                temperature=0.1,
+                max_tokens=1000,
+                stream=True,  # <--- 开启流式
+            )
+
+            # 遍历返回的每一个数据块
+            for chunk in response:
+                # 提取增量文本（delta.content）
+                if chunk.choices and chunk.choices[0].delta.content:
+                    content = chunk.choices[0].delta.content
+                    yield content  # <--- 使用 yield，每次吐出一个字/词
+
+        except Exception as e:
+            logger.error(f"调用大模型流式 API 失败: {e}")
+            yield f"\n[抱歉，生成回答时出现错误: {e}]"
+
 
 if __name__ == "__main__":
     # 配置一下日志，这样才能在终端看到 logger.info 打印的信息

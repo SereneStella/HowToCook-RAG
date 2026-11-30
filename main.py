@@ -76,11 +76,17 @@ def main():
         # 步骤 B: 父文档映射 (顺藤摸瓜)
         parent_docs = retrieval_module.get_parent_documents(retrieved_chunks)
 
-        # 步骤 C: 送给大模型生成
-        answer = gen_module.generate_answer(query, parent_docs)
+        # 步骤 C: 流式生成
+        print("\n🤖 大厨回答：")
 
-        print(f"\n🤖 大厨回答：\n{answer}")
-        print("-" * 50)
+        # 调用流式方法，得到一个生成器
+        stream_generator = gen_module.generate_answer_stream(query, parent_docs)
+
+        # 循环打印每个字，flush=True 保证立刻输出到屏幕
+        for text_chunk in stream_generator:
+            print(text_chunk, end="", flush=True)
+
+        print("\n" + "-" * 50)
 
 
 if __name__ == "__main__":
