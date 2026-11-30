@@ -18,6 +18,41 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
+def is_culinary_query(query: str) -> bool:
+    """极简版查询路由：判断是否属于烹饪领域"""
+    # 如果问题里包含“怎么做”、“食材”、“推荐”、“吃”等关键字，我们认为它是做菜问题
+    culinary_keywords = [
+        "做",
+        "炒",
+        "煮",
+        "炖",
+        "食材",
+        "菜",
+        "吃",
+        "饭",
+        "面",
+        "汤",
+        "调味",
+        "切",
+        "推荐",
+        "好吃",
+    ]
+
+    # 1. 如果包含明显的无关词汇（可以自己加点，比如"原子弹"、"写代码"），直接拦截
+    bad_keywords = ["原子弹", "代码", "政治", "历史", "数学", "物理"]
+    for bad in bad_keywords:
+        if bad in query:
+            return False
+
+    # 2. 如果包含烹饪词汇，就放行
+    for word in culinary_keywords:
+        if word in query:
+            return True
+
+    # 3. 如果都没有，交给后续的大模型去兜底判断（先默认放行）
+    return True
+
+
 def main():
 
     print("🚀 正在启动做饭 RAG 系统...")
@@ -64,7 +99,13 @@ def main():
 
         if not query.strip():
             continue
-
+        # 【新增】：查询路由拦截
+        if not is_culinary_query(query):
+            print(
+                "\n🤖 大厨回答：\n抱歉，我是您的专属烹饪助手，只能回答菜谱和烹饪相关的问题哦！"
+            )
+            print("-" * 50)
+            continue  # 直接跳过后面的检索和生成
         # 步骤 A: 混合检索找到子块
         logger.info("🔍 正在检索相关菜谱...")
         retrieved_chunks = retrieval_module.hybrid_search(query, top_k=3)
