@@ -1,4 +1,6 @@
 import os
+import json
+import datetime
 import logging
 import faiss
 import numpy as np
@@ -15,7 +17,13 @@ class IndexConstructionModule:
         self.index_save_path = index_save_path
         self.embeddings = None
         self.index = None
-        self.setup_embeddings()
+        self.chunks = []  # 保存 chunks 列表，方便后续检索时映射
+
+    def get_embedding_model(self):
+        """懒加载：只有第一次调用时才会真正加载模型，之后直接复用"""
+        if self.embeddings is None:
+            self.setup_embeddings()
+        return self.embeddings
 
     def setup_embeddings(self):
         logger.info(
@@ -27,14 +35,17 @@ class IndexConstructionModule:
 
     def build_index(self, chunks: List[Dict[str, Any]]):
         """构建 FAISS 向量索引"""
+        if not chunks:
+            raise ValueError("传入的 chunks 为空，无法构建索引！")
+
+        self.chunks = chunks  # <--- 移到这里
         logger.info(f"开始对 {len(chunks)} 个文本块进行向量化...")
 
-        # 1. 提取所有的文本内容
         texts = [chunk["text"] for chunk in chunks]
 
         # 2. 调用模型生成向量 (记得加上 normalize_embeddings=True)
         # 提示：用 self.embeddings.encode(...)
-        vectors = self.embeddings.encode(
+        vectors = self.get_embedding_model().encode(
             texts, convert_to_numpy=True, normalize_embeddings=True
         )
 
@@ -46,34 +57,90 @@ class IndexConstructionModule:
         logger.info(f"向量维度: {dimension}")
         self.index = faiss.IndexFlatIP(dimension)
         self.index.add(vectors)
-        # 3. 核心新增：保存 ID 映射字典！
-        # 我们需要一个列表，其中下标 0 存的是第 0 个 chunk 的字典
-        self.chunks = chunks  # 直接保存整个列表，下标天然对齐
 
         logger.info("FAISS 索引构建完成！")
 
     def save_index(self):
-        """保存 FAISS 索引到本地"""
-        if not self.index:
-            raise ValueError("索引尚未构建")
+        """保存 FAISS 索引、chunks 和元信息到本地"""
+        if self.index is None or not self.chunks:
+            raise ValueError("索引或 chunks 尚未构建，无法保存")
 
-        # 确保文件夹存在
         Path(self.index_save_path).mkdir(parents=True, exist_ok=True)
 
-        # FAISS 的保存非常简单，直接写入文件
-        save_file = os.path.join(self.index_save_path, "faiss_index.bin")
-        faiss.write_index(self.index, save_file)
-        logger.info(f"索引已保存到: {save_file}")
+        # 1. 保存 FAISS 索引
+        faiss_file = os.path.join(self.index_save_path, "faiss_index.bin")
+        faiss.write_index(self.index, faiss_file)
 
-    def load_index(self):
-        """加载本地索引"""
-        save_file = os.path.join(self.index_save_path, "faiss_index.bin")
-        if not os.path.exists(save_file):
+        # 2. 保存 chunks (使用 JSONL 格式，一行一个 JSON)
+        chunks_file = os.path.join(self.index_save_path, "chunks.jsonl")
+        with open(chunks_file, "w", encoding="utf-8") as f:
+            for chunk in self.chunks:
+                f.write(json.dumps(chunk, ensure_ascii=False) + "\n")
+
+        # 3. 保存元信息
+        meta_file = os.path.join(self.index_save_path, "index_meta.json")
+        meta = {
+            "embedding_model_name": self.model_name,
+            "vector_dimension": self.index.d,
+            "chunk_count": self.index.ntotal,
+            "build_time": datetime.datetime.now().isoformat(),
+        }
+        with open(meta_file, "w", encoding="utf-8") as f:
+            json.dump(meta, f, ensure_ascii=False, indent=2)
+
+        logger.info(
+            f"✅ 索引、chunks({len(self.chunks)}个) 和元信息已保存到: {self.index_save_path}"
+        )
+
+    def load_index(self) -> bool:
+        """加载并校验本地索引"""
+        faiss_file = os.path.join(self.index_save_path, "faiss_index.bin")
+        chunks_file = os.path.join(self.index_save_path, "chunks.jsonl")
+        meta_file = os.path.join(self.index_save_path, "index_meta.json")
+
+        if not (
+            os.path.exists(faiss_file)
+            and os.path.exists(chunks_file)
+            and os.path.exists(meta_file)
+        ):
+            logger.warning("未找到完整的索引文件，准备重新构建。")
             return False
 
-        self.index = faiss.read_index(save_file)
-        logger.info("索引加载成功！")
-        return True
+        try:
+            # 1. 加载元信息并校验模型名称
+            with open(meta_file, "r", encoding="utf-8") as f:
+                meta = json.load(f)
+            if meta.get("embedding_model_name") != self.model_name:
+                logger.error(
+                    f"❌ 模型不匹配！当前模型: {self.model_name}, 索引模型: {meta.get('embedding_model_name')}"
+                )
+                return False
+
+            # 2. 加载 FAISS 索引
+            self.index = faiss.read_index(faiss_file)
+
+            # 3. 加载 chunks
+            self.chunks = []
+            with open(chunks_file, "r", encoding="utf-8") as f:
+                for line in f:
+                    if line.strip():
+                        self.chunks.append(json.loads(line))
+
+            # 4. 核心校验：数量是否对齐
+            if self.index.ntotal != len(self.chunks):
+                logger.error(
+                    f"❌ 数据不一致！FAISS中向量数量({self.index.ntotal}) != chunks文本数量({len(self.chunks)})"
+                )
+                return False
+
+            logger.info(
+                f"✅ 成功加载索引！共 {len(self.chunks)} 个 chunks，维度 {self.index.d}"
+            )
+            return True
+
+        except Exception as e:
+            logger.error(f"❌ 加载索引时发生异常: {e}")
+            return False
 
 
 if __name__ == "__main__":

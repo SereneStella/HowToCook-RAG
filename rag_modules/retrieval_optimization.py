@@ -11,7 +11,7 @@ class RetrievalOptimizationModule:
         self,
         chunks: List[Dict[str, Any]],
         vector_index,
-        embedding_model,
+        index_module,
         parent_documents: List[Dict[str, Any]],
     ):
         """
@@ -23,7 +23,7 @@ class RetrievalOptimizationModule:
         """
         self.chunks = chunks
         self.vector_index = vector_index
-        self.embedding_model = embedding_model
+        self.index_module = index_module
         self.parent_docs_map = {
             doc["parent_id"]: doc for doc in parent_documents
         }  # 父文档映射
@@ -50,7 +50,9 @@ class RetrievalOptimizationModule:
     def vector_search(self, query: str, top_k: int = 5) -> List[int]:
         """向量检索：返回最相似的 top_k 个 chunk 在列表中的下标"""
         # 1. 把 query 变成向量
-        query_vector = self.embedding_model.encode([query], normalize_embeddings=True)
+        query_vector = self.index_module.get_embedding_model().encode(
+            [query], normalize_embeddings=True
+        )
 
         # 2. 去 FAISS 里面搜
         # 注意：FAISS 搜出来的是 numpy 数组，我们需要转成普通的 list
@@ -129,23 +131,27 @@ class RetrievalOptimizationModule:
         if not retrieved_chunks:
             return []
 
-        # 1. 提取所有的 parent_id，并用 set 去重
-        unique_parent_ids = set()
+        # 【改进】：统计每个父文档被命中的次数（相关性指标）
+        parent_hit_count = {}
         for chunk in retrieved_chunks:
             parent_id = chunk.get("parent_id")
             if parent_id:
-                unique_parent_ids.add(parent_id)
+                parent_hit_count[parent_id] = parent_hit_count.get(parent_id, 0) + 1
 
-        # 2. 顺藤摸瓜，去字典里找完整的父文档
+        # 【改进】：按照命中次数降序排列 parent_id
+        sorted_parent_ids = sorted(
+            parent_hit_count.keys(), key=lambda x: parent_hit_count[x], reverse=True
+        )
+
         parent_docs = []
-        for pid in unique_parent_ids:
+        for pid in sorted_parent_ids:
             if pid in self.parent_docs_map:
                 parent_docs.append(self.parent_docs_map[pid])
             else:
                 logger.warning(f"警告: 找不到父文档 ID: {pid}")
 
         logger.info(
-            f"从 {len(retrieved_chunks)} 个子块中提取出 {len(parent_docs)} 个独立的完整菜谱。"
+            f"从 {len(retrieved_chunks)} 个子块中提取出 {len(parent_docs)} 个完整菜谱，按相关度降序排列。"
         )
         return parent_docs
 
