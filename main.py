@@ -142,9 +142,10 @@ def main():
             else:
                 logger.warning("过滤后没有符合条件的菜谱，使用原检索结果。")
 
-        # 步骤 C: 送给大模型生成
+            # 步骤 C: 流式生成
+        print("\n🤖 大厨回答：")
         stream_generator = gen_module.generate_answer_stream(query, parent_docs)
-        # 用个变量记录一下大模型是不是在拒答
+
         full_answer = ""
         for text_chunk in stream_generator:
             full_answer += text_chunk
@@ -153,9 +154,12 @@ def main():
         # 判断：只有大模型没拒答时，才打印来源
         if "抱歉" not in full_answer and "暂无" not in full_answer:
             print("\n\n📚 参考来源：")
-            for doc in parent_docs:
+            # 注意：这里只打印真正被送入大模型的 top 3 父文档
+            # 因为 build_context 最多只取前 3 个
+            for i, doc in enumerate(parent_docs[:3], 1):
                 source = doc.get("metadata", {}).get("file_name", "未知文件")
-                print(f"- {source}")
+                dish = doc.get("metadata", {}).get("dish_name", "未知菜品")
+                print(f"- [{i}] {dish} (来源: {source})")
 
         print("\n" + "-" * 50)
 
