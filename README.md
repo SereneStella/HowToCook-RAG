@@ -1,132 +1,115 @@
-# 🍽️ HowToCook-RAG: 从零手写的中式菜谱智能问答系统
+# 🍽️ HowToCook-RAG: 基于混合检索的中式菜谱智能问答系统
 
-基于开源的 [HowToCook](https://github.com/Anduin2017/HowToCook) 菜谱数据构建的端到端 RAG（检索增强生成）系统。本项目坚持**不依赖 LangChain 等高级黑盒框架**，从底层手写所有核心算法，旨在彻底打通大模型应用落地的全链路，并逐步向工业级 GraphRAG 架构演进。
+基于开源的 [HowToCook](https://github.com/Anduin2017/HowToCook) 菜谱数据构建的端到端 RAG（检索增强生成）系统。
 
-## 💡 项目初衷
-在探索 RAG 技术时，发现大多数教程偏向于“调包”，导致系统一旦出现检索不准或 Token 浪费，开发者便无从下手。
-本项目决定从零开始，手写实现数据加载、结构分块、Embedding、向量检索、BM25、RRF 融合与父文档映射。旨在以最透明的代码，打造一个极低幻觉、支持拒答、且具备复杂推理能力的专业烹饪助手。
+本项目坚持**不依赖 LangChain 等高级黑盒框架**，从底层手写数据清洗、结构分块、Embedding 向量化、FAISS 建库、BM25 稀疏检索、RRF 混合融合、父子文档映射以及大模型 API 接入，旨在以最透明、最贴近工程落地的代码，打造一个低幻觉、支持无证据拒答的专业烹饪助手。
 
-## 🚀 版本演进与核心特性 (Version Iteration & Features)
+## 🚀 核心特性 (Core Features)
 
-本项目经历了从“单体底层手写”到“工业级图检索架构”的演进过程：
+*   **混合检索架构 (Hybrid Retrieval)**：原生实现 FAISS 向量检索（语义匹配） + 基于 Jieba 分词的 BM25 稀疏检索（精确匹配），有效覆盖长尾生僻词与同义词。
+*   **手撕 RRF 融合算法 (Reciprocal Rank Fusion)**：原生实现 RRF 算法，解决向量检索与 BM25 检索得分不可比的问题，按排名融合结果，精准重排。
+*   **父子文档映射 (Parent-Child Mapping)**：实现“小块精准检索，大块完整生成”。子块用于精确向量匹配，检索命中后顺藤摸瓜回填完整的父文档，极大节省了上下文 Token 并保证了大模型的信息完整性。
+*   **工业级数据一致性**：利用 MD5 生成确定性的文档 ID 与块 ID。持久化索引时，同步保存 `chunks.jsonl` 与 `index_meta.json`，并在加载时进行数量、维度、模型版本的严格校验，杜绝“索引与文本错位”的灾难。
+*   **防幻觉与来源溯源 (Anti-Hallucination & Citation)**：Prompt 强约束，大模型严格基于检索上下文回答；强制分配 `[1]`、`[2]` 引用编号；若无证据支持，模型将直接拒答。
 
-### 🟢 V1 基础版 (已完成)
-*   **纯手写混合检索 (Hybrid Retrieval)**：原生实现 FAISS 向量检索 + 基于 Jieba 分词的 BM25 稀疏检索，拒绝框架封装。
-*   **手撕 RRF 融合算法**：原生实现 Reciprocal Rank Fusion 算法，解决向量检索与 BM25 检索得分不可比的问题，精准重排。
-*   **父子文档映射 (Parent-Child Mapping)**：实现“小块精准检索，大块完整生成”。利用 MD5 生成确定性 ID，在检索到子块后，顺藤摸瓜回填完整的父文档并去重，极大地节省了 Token。
-*   **意图路由与防幻觉 (Router & Anti-Hallucination)**：前置路由拦截非烹饪问题（如“如何制造原子弹”）直接秒拒；Prompt 强约束，大模型严格基于检索上下文回答，无证据坚决拒答。
-*   **极致工程化体验**：支持流式输出（Streaming）逐字打印；本地索引缓存机制，二次启动秒开。
+---
 
-### 🔵 V2 进阶版 (开发中)
-*   **🕸️ 真正的 GraphRAG 检索**：引入 Neo4j 知识图谱，将菜谱抽取为 `Recipe`、`Ingredient` 实体。利用图遍历多跳查询，解决复杂关系推理问题。
-*   **🧠 智能查询路由 (Query Router)**：利用 LLM 进行意图与复杂度分析，自动将简单问题路由至向量库，复杂问题路由至图数据库。
-*   **🗄️ 分布式向量库 Milvus**：替代本地 FAISS，支持千万级向量数据的毫秒级检索与标量过滤。
-*   **双层混合检索**：结合“实体级”和“主题级”进行双路召回，并加入精细化的中文停用词过滤。
+## 📊 检索效果评估 (Evaluation)
+
+本项目构建了包含 23 个真实场景问题的测试集（`evaluation_set.json`，涵盖单点事实、多菜谱对比、食材替换及无答案拒答），对比了三种检索策略的 Top-3 表现：
+
+| 检索策略 | Recall@3 (召回率) | MRR (平均倒数排名) |
+| :--- | :--- | :--- |
+| **仅向量检索 (BGE)** | **94.12%** | **0.9265** |
+| 仅 BM25 检索 | 88.24% | 0.7961 |
+| 混合检索 (RRF融合) | 94.12% | 0.8137 |
+
+*💡 **评估洞察**：评估显示，本地 `bge-small` 模型对中文短文本语义匹配极强，单纯向量检索已具备极高命中率。引入 BM25 后进行 RRF 融合，Recall 保持稳定，但由于 BM25 的排名噪声，导致 MRR 轻微下降。未来计划引入 Cross-Encoder 进行二次 Rerank 优化。*
+
+---
 
 ## 🏗️ 系统架构 (Architecture)
 
 系统分为**离线索引构建**与**在线问答**两条核心数据流：
 
 ```text
-[离线阶段 - 数据构建]
+[离线阶段 - 数据构建与持久化]
 Markdown 菜谱数据
    │
-   ├─► DataPreparationModule ── 解析标题 / 正则分块 / 建立父子 ID 映射
+   ├─► DataPreparationModule ── 元数据提取 / 文本清洗 / 结构分块 / 稳定 MD5 ID
    │
-   ├─► IndexConstructionModule ── BGE 向量化 ── FAISS 向量索引 (V1)
-   │                            └─ Milvus 向量库 (V2)
-   │
-   └─► GraphIndexing ── 实体/关系抽取 ── Neo4j 图数据库 (V2)
+   └─► IndexConstructionModule ── BGE 向量化 ── FAISS 向量索引
+                                └─ 持久化: faiss_index.bin + chunks.jsonl + index_meta.json
 
 [在线阶段 - 问答流程]
 用户提问 (Query)
    │
    ▼
-极简查询路由 / LLM智能路由 (Router)
-   ├── 拦截非烹饪问题 -> 直接拒答 (V1)
-   └── 复杂度分流 ──► 传统混合检索 (V1) / GraphRAG 图谱检索 (V2)
-   │
-   ▼
 RetrievalOptimizationModule
    ├── 向量检索 (Top-K)
    ├── BM25 检索 (Top-K)
-   └── RRF 融合 ── 选出最佳子块
+   └── RRF 融合 ── 选出最佳子块 (包含 debug 排名信息)
    │
    ▼
-父文档映射去重 (Parent Document Mapping)
+父文档映射去重与排序 (按命中次数 / RRF得分)
    │
    ▼
-GenerationIntegrationModule ── Prompt 构建 ── 大模型 API
+GenerationIntegrationModule ── 上下文截断 / 统一 Prompt ── 豆包 API
    │
    ▼
-流式输出回答 (Streaming) + 打印参考来源
-🛠️ 技术栈 (Tech Stack)
-语言: Python 3.11
-
-向量模型: BAAI/bge-small-zh-v1.5 (Sentence-Transformers)
-
-向量数据库: faiss-cpu (V1) / Milvus (V2)
-
-稀疏检索: rank_bm25 + jieba
-
-图数据库: Neo4j (V2)
-
-大模型 API: 豆包 (火山引擎 Ark) / Kimi / DeepSeek (兼容 OpenAI SDK)
-
-工程化: python-dotenv, logging
-
+流式输出回答 (Streaming) + 来源引用映射
 📂 项目结构 (Project Structure)
 text
 HowToCook-RAG/
-├── data/cook/                  # 菜谱 Markdown 数据 (自行下载)
-├── vector_index/               # FAISS 本地索引缓存 (自动生成)
+├── data/cook/                  # 菜谱 Markdown 数据源 (自行下载)
+├── vector_index/               # 本地索引缓存目录 (自动生成)
 ├── rag_modules/
-│   ├── data_preparation.py     # 数据加载与结构分块
-│   ├── index_construction.py   # BGE 向量化与 FAISS 建库
-│   ├── retrieval_optimization.py # 混合检索与 RRF 融合
-│   ├── generation_integration.py # 流式生成与 Prompt 构造
-│   ├── milvus_index_construction.py # [V2] Milvus 建库
-│   ├── graph_indexing.py       # [V2] Neo4j 图构建
-│   ├── graph_rag_retrieval.py  # [V2] 图检索
-│   └── query_router.py         # [V2] LLM 智能路由
+│   ├── data_preparation.py     # 数据加载、清洗、分块与校验
+│   ├── index_construction.py   # BGE 向量化与 FAISS 索引持久化
+│   ├── retrieval_optimization.py # 向量/BM25 检索与 RRF 融合
+│   └── generation_integration.py # 大模型调用与 Prompt 构造
+├── evaluate.py                 # 自动化检索评估脚本
+├── evaluation_set.json         # 23 题人工标注评估集
 ├── config.py                   # 全局配置管理
-├── main.py                     # 主程序入口
+├── main.py                     # 交互式主程序入口
 ├── requirements.txt            # 依赖清单
 └── .env.example                # 环境变量示例
 ⚙️ 快速开始 (Quick Start)
 1. 准备环境
+推荐使用 Conda 创建 Python 3.11 环境：
+
 bash
-# 推荐使用 Conda 创建 Python 3.11 环境
 conda create -n cook-rag python=3.11 -y
 conda activate cook-rag
-
-# 安装依赖 (V1)
 pip install -r requirements.txt
+(注意：如果遇到 HuggingFace 模型下载超时，请设置国内镜像：$env:HF_ENDPOINT="https://hf-mirror.com")
+
 2. 数据准备
-将菜谱数据存放在 data/cook/ 目录下（支持多级目录结构）。请确保在 .gitignore 中忽略了庞大的数据文件夹。
+将菜谱 Markdown 数据存放在 data/cook/ 目录下（支持多级分类目录）。
 
 3. 配置环境变量
-在根目录创建 .env 文件（参考 .env.example），填入你的大模型 API Key：
+在根目录创建 .env 文件（参考 .env.example），填入大模型 API Key：
 
 env
 ARK_API_KEY=你的_API_Key
 ARK_BASE_URL=https://ark.cn-beijing.volces.com/api/v3
 ARK_ENDPOINT_ID=你的模型接入点ID
-4. 运行 V1 系统
+4. 运行与评估
 bash
+# 启动 RAG 问答系统 (首次运行会建库，之后自动秒加载本地索引)
 python main.py
-(首次运行会进行数据分块和向量化建库，约需几十秒；之后启动将自动加载本地索引，秒开)
 
-(可选) 5. 运行 V2 进阶版
-需要本地安装 Docker，并启动 Neo4j 与 Milvus 容器：
-
-bash
-docker-compose up -d
+# 运行检索效果评估脚本 (输出 Recall@3 与 MRR)
+python evaluate.py
 🔮 未来展望 (Roadmap)
-☑ V1: 纯手写混合检索与极简路由拦截
-□ V2: 引入图谱与 Milvus 的架构重构
-□ 引入 RAGAS 评估框架，量化检索准确率
-□ 增加前端 Streamlit 界面
+增量索引 (Incremental Indexing)：目前采用全量重建方式，未来计划支持单独插入/删除单篇菜谱。
+
+Rerank 重排机制：引入 Cross-Encoder 模型，对混合检索的 Top-10 结果进行二次精排，解决 RRF 融合中 BM25 噪声导致的 MRR 下降问题。
+
+RAGAS 自动化评估：引入 RAGAS 框架，对大模型生成的 Faithfulness（忠实度）和 Answer Relevance（回答相关性）进行量化评测。
+
+增加前端 Streamlit 界面。
+
 📝 参考与致谢
 数据来源：Anduin2017/HowToCook
 
