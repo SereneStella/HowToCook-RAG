@@ -1,0 +1,94 @@
+[
+  {
+    "query": "微波葱姜黑鳕鱼需要微波炉打多久？",
+    "ground_truth": ["微波葱姜黑鳕鱼.md"]
+  },
+  {
+    "query": "响油鳝丝要准备什么材料？",
+    "ground_truth": ["响油鳝丝.md"]
+  },
+  {
+    "query": "肉蟹煲怎么做？",
+    "ground_truth": ["肉蟹煲.md"]
+  },
+  {
+    "query": "咖喱炒蟹的操作步骤是什么？",
+    "ground_truth": ["咖喱炒蟹.md"]
+  },
+  {
+    "query": "怎么做水煮鱼？",
+    "ground_truth": ["水煮鱼.md"]
+  },
+  {
+    "query": "生蚝怎么清洗和蒸？大概要蒸多久？",
+    "ground_truth": ["清蒸生蚝.md"]
+  },
+  {
+    "query": "有什么适合早餐的鸡蛋做法？",
+    "ground_truth": ["鸡蛋三明治.md", "茶叶蛋.md"]
+  },
+  {
+    "query": "红烧鱼头需要炖多久？",
+    "ground_truth": ["红烧鱼头.md"]
+  },
+  {
+    "query": "推荐几款好喝的夏日饮品。",
+    "ground_truth": ["冬瓜茶.md", "可乐桶.md", "奶茶.md", "Mojito莫吉托.md"]
+  },
+  {
+    "query": "莫吉托需要放什么酒？",
+    "ground_truth": ["Mojito莫吉托.md"]
+  },
+  {
+    "query": "红烧鲤鱼怎么做？",
+    "ground_truth": ["红烧鲤鱼.md"]
+  },
+  {
+    "query": "煎鱼的时候怎么才能不粘锅？",
+    "ground_truth": ["红烧鱼.md", "鳊鱼炖豆腐.md", "红烧鲤鱼.md"]
+  },
+  {
+    "query": "我想做一道有年糕的菜，有推荐吗？",
+    "ground_truth": ["肉蟹煲.md"]
+  },
+  {
+    "query": "桂圆红枣粥需要煮多久？",
+    "ground_truth": ["桂圆红枣粥.md"]
+  },
+  {
+    "query": "蛋煎糍粑的做法是什么？",
+    "ground_truth": ["蛋煎糍粑.md"]
+  },
+  {
+    "query": "南派红烧肉和湖南家常红烧肉在食材上有什么区别？",
+    "ground_truth": ["南派红烧肉.md", "湖南家常红烧肉.md"]
+  },
+  {
+    "query": "做红烧肉如果没有冰糖，可以用白砂糖代替吗？",
+    "ground_truth": ["湖南家常红烧肉.md", "南派红烧肉.md", "简易红烧肉.md", "徽派红烧肉.md"]
+  },
+  {
+    "query": "满汉全席怎么做？",
+    "ground_truth": []
+  },
+  {
+    "query": "怎么制作一杯正宗的拿铁咖啡？",
+    "ground_truth": []
+  },
+  {
+    "query": "宫保鸡丁的做法是什么？",
+    "ground_truth": []
+  },
+  {
+    "query": "如何用Python编写一个快速排序算法？",
+    "ground_truth": []
+  },
+  {
+    "query": "今天上海天气怎么样？",
+    "ground_truth": []
+  },
+  {
+    "query": "怎么炖红烧企鹅？",
+    "ground_truth": []
+  }
+]
